@@ -35,10 +35,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 XLSX = os.path.join(ROOT, "docs", "poder_adquisitivo_billetes.xlsx")
 IMG_DIR = os.path.join(ROOT, "images")
-OUT_DIR = os.path.join(ROOT, "outputs")
+OUT_DIR = os.path.join(ROOT, "outputs")                       # version normal
+OUT_DIR_WM = os.path.join(OUT_DIR, "con_marca_agua")          # version con marca de agua + fuente
 os.makedirs(OUT_DIR, exist_ok=True)
+os.makedirs(OUT_DIR_WM, exist_ok=True)
 
 DPI = 600
+
+MARCA_AGUA = "Instituto de economía de UADE (INECO)"
+FUENTE_BILLETES = "Fuente: INDEC y BCRA"
+FUENTE_ASADO = "Fuente: BCRA e IPCV"
 
 # Denominacion nominal y metadatos de cada billete.
 # rotar=True: la imagen viene vertical y hay que acostarla (caso billete_1000).
@@ -63,11 +69,23 @@ def cargar_datos():
     return df
 
 
+def aplicar_marca_agua(fig, ax, fuente):
+    """Agrega la marca de agua de INECO (diagonal, semitransparente) y la fuente."""
+    ax.text(
+        0.5, 0.5, MARCA_AGUA, transform=ax.transAxes,
+        fontsize=26, color="#555555", alpha=0.28, rotation=25,
+        ha="center", va="center", zorder=20, fontweight="bold",
+        path_effects=[pe.Stroke(linewidth=2.5, foreground="white"), pe.Normal()],
+    )
+    fig.text(0.99, 0.01, fuente, ha="right", va="bottom",
+             fontsize=8, color="#888888")
+
+
 # ----------------------------------------------------------------------------
 # 1) Graficos de billetes: la imagen del billete es el fondo del area BAJO la
 #    curva; a medida que cae el poder de compra, se ve cada vez menos billete.
 # ----------------------------------------------------------------------------
-def grafico_billete(df, key):
+def grafico_billete(df, key, out_dir=OUT_DIR, marca_agua=False, fuente=None):
     meta = BILLETES[key]
     denom = meta["denom"]
     color = meta["color"]
@@ -124,31 +142,28 @@ def grafico_billete(df, key):
         bbox=dict(boxstyle="round,pad=0.45", fc="white", ec=color, alpha=0.95),
     )
 
-    # Estetica
-    titulo = key.replace("billete_", "Billete de $")
-    ax.set_title(
-        f"{titulo}: perdida de poder de compra",
-        fontsize=17, fontweight="bold", color="#222222", pad=16, loc="left",
-    )
-    ax.text(
-        0.0, 1.005,
-        f"Desde su emision ({meta['emision']}) hasta sep-2026 perdio "
-        f"{perdida:.1f}% de su poder de compra",
-        transform=ax.transAxes, fontsize=11, color="#666666", va="bottom",
-    )
+    # Estetica (sin titulo, sin subtitulo, sin leyenda de fuente)
     ax.set_ylabel("Poder de compra (% del valor de emision)", fontsize=11)
     ax.set_xlim(x0, x1)
-    ax.xaxis.set_major_locator(mdates.AutoDateLocator())
+    # Fechas a 45 grados. El billete de 1000 (muchos meses) etiqueta cada 3 meses.
+    intervalo = 3 if key == "billete_1000" else 1
+    ax.xaxis.set_major_locator(mdates.MonthLocator(interval=intervalo))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%m-%y"))
+    fs = 6.5 if len(sub) > 30 else 8
+    for lbl in ax.get_xticklabels():
+        lbl.set_rotation(45)
+        lbl.set_ha("right")
+        lbl.set_fontsize(fs)
     ax.set_axisbelow(False)
     ax.grid(axis="y", ls="--", alpha=0.25, color="#555555", zorder=3)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
-    fig.text(0.99, 0.01, "Fuente: elaboracion propia en base a IPC (INDEC)",
-             ha="right", va="bottom", fontsize=8, color="#999999")
+
+    if marca_agua:
+        aplicar_marca_agua(fig, ax, fuente or FUENTE_BILLETES)
 
     fig.tight_layout()
-    out = os.path.join(OUT_DIR, f"{key}_poder_compra.png")
+    out = os.path.join(out_dir, f"{key}_poder_compra.png")
     fig.savefig(out, dpi=DPI, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return out, perdida, equiv
@@ -157,43 +172,52 @@ def grafico_billete(df, key):
 # ----------------------------------------------------------------------------
 # 2) Kg de asado por un billete de 2000
 # ----------------------------------------------------------------------------
-def grafico_asado(df):
+def fmt_asado(kg_val):
+    """Etiqueta de cantidad de asado: kilos con coma si >= 1 kg, gramos si < 1 kg."""
+    if kg_val >= 1:
+        return f"{kg_val:.1f} kg".replace(".", ",")
+    return f"{kg_val * 1000:.0f} gramos"
+
+
+def grafico_asado(df, out_dir=OUT_DIR, marca_agua=False, fuente=None):
     sub = df[["fecha", "kg_asado_2000"]].dropna().reset_index(drop=True)
     fechas = sub["fecha"]
     kg = sub["kg_asado_2000"].astype(float)
     color = BILLETES["billete_2000"]["color"]
 
-    fig, ax = plt.subplots(figsize=(11, 6.2))
-    ax.fill_between(fechas, kg, color=color, alpha=0.12)
-    ax.plot(fechas, kg, color=color, lw=2.6, marker="o", ms=4)
+    n = len(sub)
+    x = np.arange(n)                              # barras equiespaciadas
 
-    for j in (0, len(sub) - 1):
+    fig, ax = plt.subplots(figsize=(12, 6.4))
+    ax.bar(x, kg, width=0.8, color=color, edgecolor="white", linewidth=0.3, zorder=3)
+
+    # Etiqueta de kg comprados cada 3 meses (kilos con coma o gramos)
+    for j in range(0, n, 3):
         ax.annotate(
-            f"{kg.iloc[j]:.3f} kg",
-            xy=(fechas.iloc[j], kg.iloc[j]),
-            xytext=(0, 12), textcoords="offset points",
-            ha="center", fontsize=10, fontweight="bold", color=color,
+            fmt_asado(kg.iloc[j]),
+            xy=(x[j], kg.iloc[j]), xytext=(0, 5), textcoords="offset points",
+            ha="center", va="bottom", fontsize=7.5, fontweight="bold", color=color,
+            zorder=6,
+            bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85),
         )
 
-    caida = 100 * (1 - kg.iloc[-1] / kg.iloc[0])
-    ax.set_title("Cuanto asado compra un billete de $2.000",
-                 fontsize=17, fontweight="bold", color="#222222", pad=16, loc="left")
-    ax.text(0.0, 1.005,
-            f"De {kg.iloc[0]:.3f} kg (may-23) a {kg.iloc[-1]:.3f} kg (sep-26): "
-            f"-{caida:.1f}%",
-            transform=ax.transAxes, fontsize=11, color="#666666", va="bottom")
+    # Sin titulo, sin subtitulo, sin leyenda de fuente
     ax.set_ylabel("Kilos de asado por $2.000", fontsize=11)
-    ax.set_ylim(0, kg.max() * 1.18)
-    ax.xaxis.set_major_locator(mdates.AutoDateLocator())
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%m-%y"))
-    ax.grid(axis="y", ls="--", alpha=0.35)
+    ax.set_ylim(0, kg.max() * 1.15)
+    ax.set_xlim(-0.7, n - 0.3)
+    # Todas las fechas (mensuales) a 45 grados
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"{MESES_ES[f.month]}-{str(f.year)[2:]}" for f in fechas],
+                       rotation=45, ha="right", fontsize=6.5)
+    ax.grid(axis="y", ls="--", alpha=0.35, zorder=0)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
-    fig.text(0.99, 0.01, "Fuente: elaboracion propia en base a precio del asado (kg)",
-             ha="right", va="bottom", fontsize=8, color="#999999")
+
+    if marca_agua:
+        aplicar_marca_agua(fig, ax, fuente or FUENTE_ASADO)
 
     fig.tight_layout()
-    out = os.path.join(OUT_DIR, "kg_asado_billete_2000.png")
+    out = os.path.join(out_dir, "kg_asado_billete_2000.png")
     fig.savefig(out, dpi=DPI, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return out
@@ -202,7 +226,7 @@ def grafico_asado(df):
 # ----------------------------------------------------------------------------
 # 3) Tabla resumen
 # ----------------------------------------------------------------------------
-def tabla_resumen(df):
+def tabla_resumen(df, out_dir=OUT_DIR, marca_agua=False, fuente=None):
     filas = []
     for key, meta in BILLETES.items():
         sub = df[["fecha", key]].dropna().reset_index(drop=True)
@@ -218,7 +242,7 @@ def tabla_resumen(df):
             "Denominacion equivalente sep-26": f"${valor_fin:,.0f}".replace(",", "."),
         })
     tabla = pd.DataFrame(filas)
-    out_csv = os.path.join(OUT_DIR, "resumen_poder_compra.csv")
+    out_csv = os.path.join(out_dir, "resumen_poder_compra.csv")
     tabla.to_csv(out_csv, index=False, encoding="utf-8-sig")
 
     # Version imagen de la tabla (encabezados cortos, multilinea, para que no se solapen)
@@ -242,24 +266,153 @@ def tabla_resumen(df):
             cell.set_facecolor("#f4f4f4")
     ax.set_title("Resumen: perdida de poder de compra por billete (sep-2026)",
                  fontsize=14, fontweight="bold", pad=12)
-    out_png = os.path.join(OUT_DIR, "resumen_poder_compra.png")
+    if marca_agua:
+        aplicar_marca_agua(fig, ax, fuente or FUENTE_BILLETES)
+    out_png = os.path.join(out_dir, "resumen_poder_compra.png")
     fig.savefig(out_png, dpi=DPI, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return tabla, out_csv, out_png
 
 
+# ----------------------------------------------------------------------------
+# 4) Exportacion a Excel con todo el detalle (para redactar el informe)
+# ----------------------------------------------------------------------------
+def exportar_excel(df, out_dir=OUT_DIR):
+    """Genera un Excel con: Notas, Resumen_billetes, Datos_mensuales y Asado_2000."""
+    from openpyxl.styles import Font, Alignment, PatternFill
+
+    d = df.copy()
+    d["fecha"] = pd.to_datetime(d["fecha"])
+    ipc_final = float(d["IPC"].iloc[-1])
+
+    # --- Datos mensuales (serie completa enriquecida) ---
+    dm = pd.DataFrame({
+        "Fecha": d["fecha"].dt.strftime("%Y-%m"),
+        "IPC": d["IPC"].round(2),
+        "Inflacion mensual (%)": (d["IPC"].pct_change() * 100).round(2),
+    })
+    for key, meta in BILLETES.items():
+        et = f"${meta['denom']:,.0f}".replace(",", ".")
+        dm[f"{et} - poder compra ($ emision)"] = d[key].round(2)
+        dm[f"{et} - poder compra (%)"] = (d[key] / meta["denom"] * 100).round(1)
+    dm["Precio asado ($/kg)"] = d["precio_asado"].round(2)
+    dm["Asado por $2.000 (kg)"] = d["kg_asado_2000"].round(3)
+
+    # --- Resumen de resultados por billete ---
+    filas = []
+    for key, meta in BILLETES.items():
+        sub = d[["fecha", "IPC", key]].dropna().reset_index(drop=True)
+        denom = meta["denom"]
+        ipc_emision = float(sub["IPC"].iloc[0])
+        valor_fin = float(sub[key].iloc[-1])
+        pct = valor_fin / denom * 100.0
+        filas.append({
+            "Billete": f"${denom:,.0f}".replace(",", "."),
+            "Emision": meta["emision"],
+            "Meses en circulacion": len(sub) - 1,
+            "Valor nominal ($)": denom,
+            "Poder de compra sep-26 ($ de emision)": round(valor_fin, 2),
+            "Poder de compra conservado (%)": round(pct, 1),
+            "Perdida de poder de compra (%)": round(100 - pct, 1),
+            "Inflacion acumulada desde emision (%)": round((ipc_final / ipc_emision - 1) * 100, 1),
+            "Denominacion equivalente sep-26 ($)": round(valor_fin, 0),
+        })
+    resumen = pd.DataFrame(filas)
+
+    # --- Detalle del asado ---
+    a = d[["fecha", "precio_asado", "kg_asado_2000"]].dropna().reset_index(drop=True)
+    asado = pd.DataFrame({
+        "Fecha": a["fecha"].dt.strftime("%Y-%m"),
+        "Precio asado ($/kg)": a["precio_asado"].round(2),
+        "Asado por $2.000 (kg)": a["kg_asado_2000"].round(3),
+        "Asado por $2.000 (gramos)": (a["kg_asado_2000"] * 1000).round(0),
+        "Variacion mensual (%)": (a["kg_asado_2000"].pct_change() * 100).round(2),
+        "Indice (may-23 = 100)": (a["kg_asado_2000"] / a["kg_asado_2000"].iloc[0] * 100).round(1),
+    })
+
+    # --- Notas / metodologia ---
+    notas = pd.DataFrame({
+        "Concepto": [
+            "Titulo", "Objetivo", "Periodo", "Deflactor / Fuente IPC",
+            "Emisor de billetes", "Fuente asado",
+            "Poder de compra ($ de emision)", "Poder de compra conservado (%)",
+            "Perdida de poder de compra (%)", "Denominacion equivalente",
+            "Inflacion acumulada desde emision (%)", "Asado por $2.000",
+            "Generado por", "Nota",
+        ],
+        "Detalle": [
+            "Poder adquisitivo de los billetes argentinos ($1.000, $2.000, $10.000 y $20.000)",
+            "Medir la perdida de poder de compra de cada billete desde su emision hasta sep-2026",
+            "12/2017 a 09/2026 (mensual)",
+            "Indice de Precios al Consumidor (IPC) - INDEC",
+            "Banco Central de la Republica Argentina (BCRA)",
+            "BCRA e IPCV",
+            "Valor real del billete en cada mes expresado en pesos del mes de emision = denominacion x IPC_emision / IPC_mes",
+            "Poder de compra / denominacion nominal x 100 (100% al emitirse)",
+            "100% - poder de compra conservado",
+            "Lo que 'realmente vale' hoy el billete, medido en pesos de su emision (= poder de compra sep-26)",
+            "IPC_sep2026 / IPC_emision - 1",
+            "Kilos de asado que se compran con $2.000 en el mes = 2.000 / precio del asado",
+            "Instituto de economia de UADE (INECO)",
+            "Todas las cifras estan deflactadas por IPC. Elaboracion propia.",
+        ],
+    })
+
+    out = os.path.join(out_dir, "analisis_poder_compra.xlsx")
+    with pd.ExcelWriter(out, engine="openpyxl") as xl:
+        notas.to_excel(xl, sheet_name="Notas", index=False)
+        resumen.to_excel(xl, sheet_name="Resumen_billetes", index=False)
+        dm.to_excel(xl, sheet_name="Datos_mensuales", index=False)
+        asado.to_excel(xl, sheet_name="Asado_2000", index=False)
+
+        # Formato: encabezado, freeze panes y ancho de columnas
+        head_fill = PatternFill("solid", fgColor="2F3E46")
+        head_font = Font(bold=True, color="FFFFFF")
+        for ws in xl.book.worksheets:
+            for cell in ws[1]:
+                cell.font = head_font
+                cell.fill = head_fill
+                cell.alignment = Alignment(horizontal="center", vertical="center",
+                                           wrap_text=True)
+            ws.row_dimensions[1].height = 32
+            ws.freeze_panes = "A2"
+            for col in ws.columns:
+                letter = col[0].column_letter
+                largo = max((len(str(c.value)) for c in col if c.value is not None),
+                            default=10)
+                ws.column_dimensions[letter].width = min(max(largo + 2, 11), 44)
+    return out
+
+
+def generar_todo(df, out_dir, marca_agua):
+    """Genera los 6 outputs (4 billetes + asado + tabla) en out_dir."""
+    outs = []
+    for key in BILLETES:
+        out, perdida, equiv = grafico_billete(
+            df, key, out_dir=out_dir, marca_agua=marca_agua, fuente=FUENTE_BILLETES)
+        outs.append(out)
+    outs.append(grafico_asado(
+        df, out_dir=out_dir, marca_agua=marca_agua, fuente=FUENTE_ASADO))
+    tabla, out_csv, out_png = tabla_resumen(
+        df, out_dir=out_dir, marca_agua=marca_agua, fuente=FUENTE_BILLETES)
+    outs.extend([out_csv, out_png])
+    return outs, tabla
+
+
 def main():
     df = cargar_datos()
-    print("Generando graficos de billetes...")
-    for key in BILLETES:
-        out, perdida, equiv = grafico_billete(df, key)
-        print(f"  {key}: perdida {perdida:.1f}%  ->  {out}")
-    print("Generando grafico de asado...")
-    print("  ", grafico_asado(df))
-    print("Generando tabla resumen...")
-    tabla, out_csv, out_png = tabla_resumen(df)
+    print("== Version normal ->", OUT_DIR)
+    outs, tabla = generar_todo(df, OUT_DIR, marca_agua=False)
+    for o in outs:
+        print("  ", os.path.basename(o))
     print(tabla.to_string(index=False))
-    print("Listo. Salidas en:", OUT_DIR)
+    print("\n== Version con marca de agua (INECO) + fuentes ->", OUT_DIR_WM)
+    outs_wm, _ = generar_todo(df, OUT_DIR_WM, marca_agua=True)
+    for o in outs_wm:
+        print("  ", os.path.basename(o))
+    print("\n== Excel con todo el detalle ->", OUT_DIR)
+    print("  ", os.path.basename(exportar_excel(df, OUT_DIR)))
+    print("\nListo.")
 
 
 if __name__ == "__main__":

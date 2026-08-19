@@ -22,6 +22,9 @@ Registro de decisiones y estado. Última actualización: **2026-08-19**.
 4. **Se etiqueta la emisión vía subtítulo** (no como anotación sobre el billete) para evitar que el texto se solape con la imagen del billete ancho.
 5. **Tabla como imagen**: encabezados multilínea y anchos de columna fijos para que no se solapen a 600 DPI.
 6. **`outputs/` se versiona** (los PNG) para que el README los muestre; los ZIP se ignoran en `.gitignore`.
+7. **Estilo v3 (pedido del usuario)**: todos los gráficos sin título/subtítulo/fuente y con **todos los meses en el eje X a 45°**. El gráfico de asado pasó a **barras verticales** con etiqueta de cantidad cada 3 meses (kilos con coma o gramos vía `fmt_asado`).
+8. **Doble exportación + marca de agua (v4, pedido del usuario)**: el billete de \$1.000 etiqueta el eje **cada 3 meses** (los demás mes a mes). Cada salida se genera dos veces vía `generar_todo`: normal (`outputs/`) y con marca de agua "Instituto de economía de UADE (INECO)" + fuentes (`outputs/con_marca_agua/`). Fuentes: INDEC y BCRA (billetes), BCRA e IPCV (asado).
+9. **Excel de detalle (v5, pedido del usuario)**: `exportar_excel` genera `outputs/analisis_poder_compra.xlsx` (hojas Notas, Resumen_billetes, Datos_mensuales, Asado_2000) para redactar el informe con todo el detalle y las tablas de resultados.
 
 ## Datos clave (sep-2026)
 

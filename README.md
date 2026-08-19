@@ -15,6 +15,12 @@ Hacé click en el botón para abrir el notebook, ejecutar todo el código (`Ento
 1. **Un gráfico por billete** (\$1.000, \$2.000, \$10.000 y \$20.000): la **imagen del billete es el fondo del área por debajo de la curva** y se ve cada vez menos a medida que cae el poder de compra, desde su emisión hasta septiembre de 2026.
 2. Un gráfico de **kilos de asado** que se pueden comprar por mes con un billete de \$2.000.
 3. Una **tabla resumen** de la pérdida de poder de compra por billete y su denominación equivalente hoy.
+4. Un **Excel** (`outputs/analisis_poder_compra.xlsx`) con todo el detalle para redactar el informe: hojas de notas/metodología, resumen de resultados, serie mensual completa y detalle del asado.
+
+Cada salida se genera **dos veces**:
+
+- **Versión normal** → `outputs/`
+- **Versión con marca de agua** "Instituto de economía de UADE (INECO)" y fuentes (INDEC y BCRA para los billetes; BCRA e IPCV para el asado) → `outputs/con_marca_agua/`
 
 Todas las imágenes se exportan a **600 DPI**.
 
@@ -62,7 +68,9 @@ poder_adquisitivo_billetes/
 │   └── poder_adquisitivo_billetes.ipynb   # notebook ejecutable en Colab
 ├── scripts/
 │   └── generar_graficos.py                # lógica de graficado (fuente única)
-└── outputs/                               # gráficos (600 DPI) y CSV generados
+└── outputs/                               # gráficos (600 DPI), CSV y Excel generados
+    ├── analisis_poder_compra.xlsx          # Excel con todo el detalle para el informe
+    └── con_marca_agua/                     # mismos gráficos con marca de agua INECO + fuentes
 ```
 
 ## Fuente

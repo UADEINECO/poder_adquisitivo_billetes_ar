@@ -43,8 +43,9 @@ Asado con \$2.000: de **1,067 kg** (may-23) a **0,106 kg** (sep-26) → −90,1%
 - **`scripts/generar_graficos.py`**: fuente única de la lógica. Funciones:
   - `cargar_datos()` — lee el Excel a un `DataFrame`.
   - `grafico_billete(df, key)` — gráfico de poder de compra donde la **imagen del billete es el fondo del área por debajo de la curva**; a medida que cae el poder de compra se ve cada vez menos billete. El billete de \$1.000 (imagen vertical) se acuesta con `ROTATE_270` para que quede legible.
-  - `grafico_asado(df)` — kg de asado por \$2.000.
+  - `grafico_asado(df)` — **gráfico de barras verticales** de kg de asado por \$2.000; etiqueta cada 3 meses con la cantidad (helper `fmt_asado`: kilos con coma si ≥ 1 kg, gramos si < 1 kg).
   - `tabla_resumen(df)` — DataFrame + CSV + imagen de la tabla.
+  - `exportar_excel(df)` — Excel `analisis_poder_compra.xlsx` con 4 hojas: **Notas** (metodología y fuentes), **Resumen_billetes** (resultados por billete, incluye meses en circulación e inflación acumulada desde emisión), **Datos_mensuales** (serie completa: IPC, inflación mensual, poder de compra en \$ y % de cada billete, precio y kg de asado) y **Asado_2000** (precio, kg, gramos, variación mensual e índice base may-23=100).
 - **`notebooks/poder_adquisitivo_billetes.ipynb`**: clona el repo, instala dependencias e **importa** el script (no duplica lógica) para que notebook y repo no se desincronicen.
 
 ### Detalles de graficado
@@ -53,9 +54,13 @@ Asado con \$2.000: de **1,067 kg** (may-23) a **0,106 kg** (sep-26) → −90,1%
 - La imagen del billete se dibuja con `imshow` ocupando todo el rectángulo del gráfico (`extent=[x0, x1, 0, 108]`, `aspect="auto"`) y luego se **recorta al área bajo la curva** con `set_clip_path` usando un `Path` cuyos vértices son la baseline + la curva de poder de compra. Así solo se ve billete por debajo de la línea.
 - El billete de \$1.000 viene vertical y se rota con `Image.ROTATE_270` para dejarlo horizontal y legible (marca `"rotar": True` en `BILLETES`).
 - La línea de poder de compra lleva un contorno blanco (`path_effects`) para resaltar sobre la imagen.
+- **Estilo común a todos los gráficos**: sin título ni subtítulo ni leyenda de fuente; eje X con las fechas rotadas a **45°**. El eje muestra **todos los meses** salvo el billete de \$1.000 (106 meses) que etiqueta **cada 3 meses** (`intervalo = 3 if key == "billete_1000" else 1`).
+- **Doble exportación**: `generar_todo(df, out_dir, marca_agua)` genera los 6 outputs en `out_dir`. `main()` la llama dos veces: versión normal (`outputs/`) y versión con marca de agua (`outputs/con_marca_agua/`). El helper `aplicar_marca_agua` agrega la marca diagonal semitransparente "Instituto de economía de UADE (INECO)" y la fuente (`FUENTE_BILLETES = "INDEC y BCRA"`, `FUENTE_ASADO = "BCRA e IPCV"`).
 - **Exportación: 600 DPI** (`DPI = 600` en el script), `bbox_inches="tight"`, fondo blanco.
 
-## Salidas (`outputs/`)
+## Salidas
+
+Cada set se genera dos veces: **normal** en `outputs/` y **con marca de agua + fuentes** en `outputs/con_marca_agua/`.
 
 - `billete_1000_poder_compra.png`, `billete_2000_poder_compra.png`, `billete_10000_poder_compra.png`, `billete_20000_poder_compra.png`
 - `kg_asado_billete_2000.png`
