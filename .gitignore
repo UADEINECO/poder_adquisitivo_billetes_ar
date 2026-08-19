@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Salidas empaquetadas (se regeneran desde el notebook)
+salidas_poder_compra.zip
+*.zip
+
+# Entornos
+.venv/
+venv/
+.env
